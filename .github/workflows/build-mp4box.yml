@@ -134,6 +134,19 @@ jobs:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
           name: ${{ github.ref_type == 'tag' && format('MP4Box {0}', github.ref_name) || 'MP4Box Latest Build' }}
           make_latest: true
+          body: |
+            Standalone statically linked **MP4Box** binaries with custom patches for **Apple Vision Pro Spatial Video (MV-HEVC)** and **Dolby Vision Profile 20 (`dvh1` / `dvhe`)**.
+
+            ### What's Included
+            - **Apple Vision Pro Spatial Video (`vexu`, `eyes`, `hero`, `stri`, `must`)**: Recursive container serialization and full read/write support for Apple spatial video metadata boxes.
+            - **Dolby Vision Profile 20 (`dvh1` / `dvhe`)**: Full media import pipeline, NALU extraction, and RPU metadata mapping.
+            - **Multi-Sample Description DRef Fix**: Fixes `gf_isom_clone_track` data reference assignment across all sample entries.
+            - **BAMTech Timed Metadata (`mebx`)**: Registered `mebx` timed metadata tracks in `stsd`.
+
+            ### Binaries
+            - `MP4Box-windows.exe` — Windows (x64)
+            - `MP4Box-macos` — Apple macOS
+            - `MP4Box-linux` — Linux (static)
           files: |
             release/MP4Box-linux
             release/MP4Box-macos
