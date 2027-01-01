@@ -1,0 +1,140 @@
+name: Build MP4Box Binaries
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    name: Build Linux Binary
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential zlib1g-dev pkg-config git
+
+      - name: Configure and build
+        run: |
+          ./configure --static-bin
+          make -j$(nproc)
+
+      - name: Collect Linux Binary
+        run: |
+          mkdir -p output
+          find bin -type f -name "MP4Box" -exec cp {} output/ \;
+          chmod +x output/MP4Box
+
+      - name: Upload Linux Binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: mp4box-linux
+          path: output/MP4Box
+
+  build-macos:
+    name: Build Apple macOS Binary
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure and build
+        run: |
+          ./configure --static-bin
+          make -j$(sysctl -n hw.ncpu)
+
+      - name: Collect macOS Binary
+        run: |
+          mkdir -p output
+          find bin -type f -name "MP4Box" -exec cp {} output/ \;
+          chmod +x output/MP4Box
+
+      - name: Upload macOS Binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: mp4box-macos
+          path: output/MP4Box
+
+  build-windows:
+    name: Build Windows Binary
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build with MSBuild
+        run: |
+          cd build/msvc14
+          msbuild.exe gpac.sln /maxcpucount /t:Rebuild /p:Configuration="Release - MP4Box_only" /p:Platform=x64 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0
+
+      - name: Collect Windows Binary
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path output
+          $found = Get-ChildItem -Path bin -Filter "MP4Box.exe" -Recurse
+          if ($found) {
+            Copy-Item $found[0].FullName -Destination output\MP4Box.exe -Force
+          } else {
+            throw "MP4Box.exe not found in bin directory"
+          }
+
+      - name: Upload Windows Binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: mp4box-windows
+          path: output/MP4Box.exe
+
+  release:
+    name: Publish Release Binaries
+    needs: [build-linux, build-macos, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Linux Binary
+        uses: actions/download-artifact@v4
+        with:
+          name: mp4box-linux
+          path: artifacts/linux
+
+      - name: Download macOS Binary
+        uses: actions/download-artifact@v4
+        with:
+          name: mp4box-macos
+          path: artifacts/macos
+
+      - name: Download Windows Binary
+        uses: actions/download-artifact@v4
+        with:
+          name: mp4box-windows
+          path: artifacts/windows
+
+      - name: Prepare Release Assets
+        run: |
+          mkdir -p release
+          cp artifacts/linux/MP4Box release/MP4Box-linux
+          cp artifacts/macos/MP4Box release/MP4Box-macos
+          cp artifacts/windows/MP4Box.exe release/MP4Box-windows.exe
+          chmod +x release/MP4Box-linux release/MP4Box-macos
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
+          name: ${{ github.ref_type == 'tag' && format('MP4Box {0}', github.ref_name) || 'MP4Box Latest Build' }}
+          make_latest: true
+          files: |
+            release/MP4Box-linux
+            release/MP4Box-macos
+            release/MP4Box-windows.exe
